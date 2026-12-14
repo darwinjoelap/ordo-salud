@@ -83,7 +83,8 @@ def constancia_embarazo(doc, con_firma=True):
 
 def carnet_prenatal(doc, con_firma=True):
     paciente = doc.paciente
-    actual = control_actual(paciente) or ControlPrenatal.objects.filter(paciente=paciente).order_by('-fecha').first()
+    visibles = ControlPrenatal.objects.filter(consulta__retiro=None, paciente=paciente)
+    actual = control_actual(paciente) or visibles.order_by('-fecha').first()
     cuerpo = lugar_y_fecha(doc.fecha, ciudad_de(doc)) + titulo('Control prenatal', doc.tenant, doc.numero)
     cuerpo += datos_paciente(paciente)
     gineco = ficha(paciente, 'go.gineco')
@@ -100,7 +101,7 @@ def carnet_prenatal(doc, con_firma=True):
              ('EG a la fecha', ob.texto_eg(actual.eg_dias_en(doc.fecha)) or '—')]
     cuerpo += seccion('Embarazo actual', doc.tenant) + tabla_datos(datos, columnas=3)
     desde = actual.fpp - timedelta(days=ob.POSTERMINO) if actual.fpp else None
-    controles = ControlPrenatal.objects.filter(paciente=paciente).order_by('fecha')
+    controles = visibles.order_by('fecha')
     if desde:
         controles = controles.filter(fecha__gte=desde, fecha__lte=actual.fpp + timedelta(days=14))
     filas = [[Paragraph(f'<b>{t}</b>', ESTILO_CELDA) for t in

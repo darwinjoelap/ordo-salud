@@ -36,7 +36,7 @@ def actualizar_ficha(consulta, codigo, cambios):
 
 def control_actual(paciente):
     """Último control del embarazo en curso (o None)."""
-    ultimo = ControlPrenatal.objects.filter(paciente=paciente).order_by('-fecha', '-pk').first()
+    ultimo = ControlPrenatal.objects.filter(consulta__retiro=None, paciente=paciente).order_by('-fecha', '-pk').first()
     return ultimo if ultimo and ultimo.en_curso else None
 
 

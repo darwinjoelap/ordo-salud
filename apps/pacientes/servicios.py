@@ -19,7 +19,10 @@ def buscar_duplicado(*, tipo_documento, numero_documento, nombres, apellidos, fe
     """
     qs = Paciente.objects.exclude(pk=excluir_pk) if excluir_pk else Paciente.objects.all()
     if numero_documento and tipo_documento != Paciente.TipoDocumento.NINGUNO:
-        return qs.filter(documento_normalizado=f'{tipo_documento}{normalizar_documento(numero_documento)}').first()
+        clave = tipo_documento + normalizar_documento(numero_documento)
+        if Paciente.con_papelera.filter(documento_normalizado=clave, retiro__isnull=False).exists():
+            raise ErrorDeNegocio('Documento reservado por una ficha retirada. Consulta al titular.')
+        return qs.filter(documento_normalizado=clave).first()
     if fecha_nacimiento:
         nombre = normalizar_texto(f'{nombres} {apellidos}')
         return qs.filter(busqueda__startswith=nombre, fecha_nacimiento=fecha_nacimiento).first()

@@ -6,12 +6,14 @@ son secciones clínicas de ámbito PACIENTE (apps.clinica).
 """
 import re
 import unicodedata
+from datetime import timedelta
 
+from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
 from apps.core import fechas
-from apps.core.tenancy import Auditable, TenantModel
+from apps.core.tenancy import Auditable, FueraDePapelera, TenantManager, TenantModel
 
 
 def normalizar_texto(texto):
@@ -34,6 +36,15 @@ def limpiar_telefono(valor):
 
 
 class Paciente(TenantModel, Auditable):
+    objects = FueraDePapelera()
+    con_papelera = TenantManager()
+
+    @classmethod
+    def disponible_para_atencion(cls, pk):
+        # Releer el retiro después de esperar por el bloqueo de la ficha.
+        return (cls.con_papelera.select_for_update().filter(pk=pk, activo=True).exists()
+                and cls.objects.filter(pk=pk).exists())
+
     class Sexo(models.TextChoices):
         FEMENINO = 'F', 'Femenino'
         MASCULINO = 'M', 'Masculino'
@@ -221,3 +232,29 @@ class AntecedenteBase(TenantModel, Auditable):
     def tiene_alergias(self):
         texto = normalizar_texto(self.alergias)
         return bool(texto) and texto not in {'no', 'ninguna', 'niega', 'no conocidas', 'nkda', 'no refiere'}
+
+
+class EntradaPapelera(TenantModel):
+    """Tras el vencimiento se conserva fuera de la interfaz, sin purga automática."""
+
+    paciente = models.OneToOneField(Paciente, on_delete=models.PROTECT, null=True, related_name='retiro')
+    consulta = models.OneToOneField('clinica.Consulta', on_delete=models.PROTECT, null=True,
+                                    related_name='retiro')
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    motivo = models.CharField(max_length=250)
+    fecha = models.DateTimeField(auto_now_add=True, db_index=True)
+    plazo = timedelta(days=30)
+
+    class Meta:
+        ordering = ['-fecha', '-pk']
+        constraints = [
+            models.CheckConstraint(
+                condition=(Q(paciente__isnull=False, consulta__isnull=True)
+                           | Q(paciente__isnull=True, consulta__isnull=False)),
+                name='papelera_un_objeto',
+            )
+        ]
+
+    @property
+    def vence(self):
+        return self.fecha + self.plazo

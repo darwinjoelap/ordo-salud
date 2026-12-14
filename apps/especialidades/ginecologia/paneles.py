@@ -35,7 +35,7 @@ def embarazo(request, paciente):
     hoy = timezone.localdate()
     dias = actual.eg_dias_en(hoy)
     desde = actual.fpp - timedelta(days=ob.POSTERMINO) if actual.fpp else None
-    controles = ControlPrenatal.objects.filter(paciente=paciente).order_by('-fecha')
+    controles = ControlPrenatal.objects.filter(consulta__retiro=None, paciente=paciente).order_by('-fecha')
     if desde:
         controles = controles.filter(fecha__gte=desde)
     filas = [_fila(c) for c in controles[:12]]

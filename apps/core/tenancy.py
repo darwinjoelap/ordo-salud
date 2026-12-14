@@ -112,3 +112,13 @@ class Auditable(models.Model):
             if usuario is not None and getattr(usuario, 'is_authenticated', False):
                 self.creado_por = usuario
         super().save(*args, **kwargs)
+
+
+class FueraDePapelera(TenantManager):
+    """El registro original permanece intacto, incluso si se guarda una copia antigua."""
+
+    def get_queryset(self):
+        from apps.pacientes.models import EntradaPapelera
+        campo = self.model._meta.model_name + '_id'
+        retirados = EntradaPapelera.objects.filter(**{campo + '__isnull': False}).values(campo)
+        return super().get_queryset().exclude(pk__in=retirados)

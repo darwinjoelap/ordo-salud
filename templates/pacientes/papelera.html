@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block contenido %}
+<h1 class="h3">Papelera</h1>
+<p class="text-muted">Puedes restaurar cada registro durante 30 días. Después se archiva sin borrarse.</p>
+<nav class="nav nav-tabs mb-3">
+  <a class="nav-link {% if tipo == 'paciente' %}active{% endif %}" href="?tipo=paciente">Pacientes</a>
+  <a class="nav-link {% if tipo == 'consulta' %}active{% endif %}" href="?tipo=consulta">Consultas</a>
+</nav>
+{% if tipo == 'consulta' %}<p>Al restaurar una consulta también se recupera la ficha del paciente si está en la papelera.</p>{% endif %}
+{% for e in pagina %}
+<article class="card mb-2"><div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
+  <div class="text-break">
+    <h2 class="h6">{% if e.consulta_id %}{{ e.consulta.paciente }} · Consulta del {{ e.consulta.fecha_hora|date:"d/m/Y H:i" }} · {{ e.consulta.profesional }}{% else %}{{ e.paciente }} · {{ e.paciente.documento }}{% endif %}</h2>
+    <div>{{ e.motivo }}</div>
+    <div class="small text-muted">{{ e.autor }} · {{ e.fecha|date:"d/m/Y H:i" }}</div>
+    <div class="small">Quedan {{ e.vence|timeuntil }} · Hasta el {{ e.vence|date:"d/m/Y H:i" }}</div>
+  </div>
+  <form method="post" action="{% url 'pacientes:restaurar' e.pk %}">{% csrf_token %}
+    <button class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-counterclockwise"></i> Restaurar</button>
+  </form>
+</div></article>
+{% empty %}<p class="text-muted">No hay registros para restaurar.</p>{% endfor %}
+{% if pagina.has_previous %}<a href="?tipo={{ tipo }}&pagina={{ pagina.previous_page_number }}">Anterior</a>{% endif %}
+{% if pagina.has_next %}<a href="?tipo={{ tipo }}&pagina={{ pagina.next_page_number }}">Siguiente</a>{% endif %}
+{% endblock %}

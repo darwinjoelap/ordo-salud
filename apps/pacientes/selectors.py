@@ -32,12 +32,13 @@ def filtrar_propios(qs, membresia):
 
 
 def puede_ver_paciente(membresia, paciente):
+    from apps.clinica.models import Consulta
     if puede_ver_todos(membresia):
         return True
     if membresia is None or membresia.perfil_activo is None:
         return False
     return (filtrar_propios(Paciente.objects.filter(pk=paciente.pk), membresia).exists()
-            or not paciente.consultas.exists())
+            or not Consulta.con_papelera.filter(paciente=paciente).exists())
 
 
 def alcance_inicial(membresia, pedido=None):
@@ -65,7 +66,7 @@ def buscar(texto='', solo_activos=True, membresia=None, alcance='todos'):
         qs = qs.filter(filtro)
     if alcance == 'mios' and membresia is not None and membresia.perfil_activo is not None:
         from apps.clinica.models import Consulta
-        sin_historia = ~Q(pk__in=Consulta.objects.values('paciente_id'))
+        sin_historia = ~Q(pk__in=Consulta.con_papelera.values('paciente_id'))
         qs = qs.filter(_ids_propios(membresia) | sin_historia)
     return qs.order_by('apellidos', 'nombres')
 

@@ -31,6 +31,8 @@ def _consulta(request, pk):
 def _puede_ver_documento(request, doc):
     if doc.tipo == 'recibo':
         return tiene_permiso(request, 'cobros.gestionar')
+    if hasattr(doc.paciente, 'retiro') or (doc.consulta_id and hasattr(doc.consulta, 'retiro')):
+        return False
     if not tiene_permiso(request, 'historia.ver'):
         return False
     if doc.tipo == CODIGO_INFORME:
@@ -116,7 +118,7 @@ def pdf(request, pk):
 @login_required
 @require_POST
 def anular(request, pk):
-    doc = get_object_or_404(DocumentoEmitido.objects.all(), pk=pk)
+    doc = get_object_or_404(DocumentoEmitido.objects.filter(paciente__retiro=None, consulta__retiro=None), pk=pk)
     perfil = request.membresia.perfil_activo if request.membresia else None
     if not (perfil and doc.profesional_id == perfil.pk) and not tiene_permiso(request, 'tenant.configurar'):
         raise PermissionDenied

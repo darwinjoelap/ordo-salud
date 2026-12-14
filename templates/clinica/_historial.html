@@ -33,6 +33,7 @@
           <div class="d-flex flex-wrap gap-2 mt-2">
             {% if c.estado == 'BORRADOR' and c.profesional_id == profesional.pk %}<a href="{% url 'clinica:consulta_editar' c.pk %}" class="btn btn-warning btn-sm"><i class="bi bi-pencil me-1"></i>Continuar</a>{% endif %}
             <a href="{% url 'clinica:consulta' c.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-eye me-1"></i>Ver completa</a>
+            {% if 'papelera.gestionar' in permisos %}<a class="btn btn-outline-danger btn-sm" href="{% url 'pacientes:retirar' 'consulta' c.pk %}">Eliminar consulta</a>{% endif %}
             {% if c.estado != 'ANULADA' %}<a href="{% url 'clinica:consulta_imprimir' c.pk %}" target="_blank" class="btn btn-outline-secondary btn-sm"><i class="bi bi-printer me-1"></i>Imprimir</a>{% endif %}
             {% if e.medicamentos and c.profesional_id == profesional.pk and c.estado != 'ANULADA' %}<a href="{% url 'documentos:emitir' 'recipe' %}?consulta={{ c.pk }}" target="_blank" class="btn btn-outline-success btn-sm"><i class="bi bi-prescription2 me-1"></i>Récipe</a>{% endif %}
           </div>

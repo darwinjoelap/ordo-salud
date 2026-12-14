@@ -19,7 +19,7 @@
         <div class="d-flex flex-wrap gap-1 mt-1">
           {% if c.recordatorio_en %}<span class="badge text-bg-light border text-success"><i class="bi bi-clock-history me-1"></i>Intento de recordatorio registrado</span>{% endif %}
           {% include 'agenda/_estado_cobro.html' with c=c %}
-          {% if c.consulta_id %}<a href="{% url 'clinica:consulta' c.consulta_id %}" class="badge text-bg-light border text-decoration-none"><i class="bi bi-journal-medical me-1"></i>Consulta</a>{% endif %}
+          {% if c.consulta_id and not c.consulta.retiro %}<a href="{% url 'clinica:consulta' c.consulta_id %}" class="badge text-bg-light border text-decoration-none"><i class="bi bi-journal-medical me-1"></i>Consulta</a>{% endif %}
         </div>
       </div>
       <div class="d-flex flex-wrap gap-1 os-cita-acciones">

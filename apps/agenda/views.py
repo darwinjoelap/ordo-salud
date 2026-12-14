@@ -50,7 +50,7 @@ def _profesional_elegido(request, profesionales):
 
 def _citas(fecha_desde, fecha_hasta, profesional=None):
     qs = (Cita.objects.filter(fecha__range=(fecha_desde, fecha_hasta))
-          .select_related('paciente', 'profesional__membresia__usuario', 'tipo', 'lugar')
+          .select_related('paciente', 'profesional__membresia__usuario', 'tipo', 'lugar', 'consulta__retiro')
           .order_by('fecha', 'hora_inicio'))
     return qs.filter(profesional=profesional) if profesional else qs
 
@@ -195,6 +195,7 @@ def cita(request, pk):
         'transiciones': [(e, Cita.Estado(e).label) for e in srv.TRANSICIONES.get(c.estado, ())
                          if e not in ('ATENDIDA',)],
         'puede_atender': bool(perfil and perfil.pk == c.profesional_id and (c.activa or c.consulta_id)
+                              and not (c.consulta_id and hasattr(c.consulta, 'retiro'))
                               and tiene_permiso(request, 'consultas.crear'))})
 
 

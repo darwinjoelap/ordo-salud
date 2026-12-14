@@ -10,7 +10,7 @@ Consulta clínica (Fase 07, ADR-010).
 from django.conf import settings
 from django.db import models
 
-from apps.core.tenancy import Auditable, TenantModel
+from apps.core.tenancy import Auditable, FueraDePapelera, TenantManager, TenantModel
 
 
 class Cie10(models.Model):
@@ -35,6 +35,9 @@ class Cie10(models.Model):
 
 
 class Consulta(TenantModel, Auditable):
+    objects = FueraDePapelera()
+    con_papelera = TenantManager()
+
     class Estado(models.TextChoices):
         BORRADOR = 'BORRADOR', 'En curso'
         CERRADA = 'CERRADA', 'Cerrada'

@@ -9,7 +9,7 @@ from .models import MedicionCrecimiento
 def crecimiento(request, paciente):
     if paciente.fecha_nacimiento is None or (paciente.edad_anios or 0) >= 19:
         return None
-    mediciones = list(MedicionCrecimiento.objects.filter(paciente=paciente).order_by('fecha'))
+    mediciones = list(MedicionCrecimiento.objects.filter(consulta__retiro=None, paciente=paciente).order_by('fecha'))
     nacimiento = datos_nacimiento(paciente)
     graficos = []
     indicadores = ['peso', 'talla', 'pc', 'imc'] if (paciente.edad_anios or 0) < 5 else ['peso', 'talla', 'imc']

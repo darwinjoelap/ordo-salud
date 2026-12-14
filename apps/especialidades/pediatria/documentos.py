@@ -35,7 +35,7 @@ EXAMEN_NINO_SANO = ('Paciente en excelentes condiciones generales, activo, react
 
 
 def _ultima_medicion(paciente):
-    return MedicionCrecimiento.objects.filter(paciente=paciente).order_by('-fecha', '-pk').first()
+    return MedicionCrecimiento.objects.filter(consulta__retiro=None, paciente=paciente).order_by('-fecha', '-pk').first()
 
 
 def _nino(paciente):
@@ -223,7 +223,7 @@ def datos_nacimiento(paciente):
 
 def curvas_pdf(doc, con_firma=True):
     paciente = doc.paciente
-    mediciones = list(MedicionCrecimiento.objects.filter(paciente=paciente).order_by('fecha'))
+    mediciones = list(MedicionCrecimiento.objects.filter(consulta__retiro=None, paciente=paciente).order_by('fecha'))
     nacimiento = datos_nacimiento(paciente)
     cuerpo = lugar_y_fecha(doc.fecha, ciudad_de(doc)) + titulo('Curvas de crecimiento (OMS)', doc.tenant,
                                                                 doc.numero)

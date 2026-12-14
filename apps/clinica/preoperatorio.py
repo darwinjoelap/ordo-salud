@@ -164,7 +164,8 @@ def adjuntos_visibles(consulta, membresia):
 
     if not puede_ver_paciente(membresia, consulta.paciente):
         return Adjunto.objects.none()
-    candidatos = Adjunto.objects.filter(paciente_id=consulta.paciente_id, tenant_id=consulta.tenant_id)
+    candidatos = Adjunto.objects.filter(consulta__retiro=None,
+                                        paciente_id=consulta.paciente_id, tenant_id=consulta.tenant_id)
     ids = [a.pk for a in candidatos.select_related('consulta__tenant__configuracion', 'consulta__preoperatorio')
            if a.consulta_id is None or (a.consulta.tenant_id == consulta.tenant_id
                                       and a.consulta.paciente_id == consulta.paciente_id

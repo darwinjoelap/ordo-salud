@@ -11,6 +11,7 @@ def resumen(request, paciente):
     from apps.clinica.models import Consulta, RegistroSeccion
     from apps.documentos.registro import documento
     registros = (RegistroSeccion.objects.filter(consulta__paciente=paciente, seccion__codigo__in=['cp.eco', 'cp.ekg'])
+                 .filter(consulta__retiro=None)
                  .exclude(consulta__estado=Consulta.Estado.ANULADA).select_related('consulta', 'seccion')
                  .order_by('-consulta__fecha_hora'))
     ultimo = {}

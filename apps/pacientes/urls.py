@@ -5,6 +5,9 @@ from . import views
 app_name = 'pacientes'
 
 urlpatterns = [
+    path('papelera/', views.papelera, name='papelera'),
+    path('papelera/<int:pk>/restaurar/', views.restaurar, name='restaurar'),
+    path('retirar/<str:tipo>/<int:pk>/', views.retirar, name='retirar'),
     path('', views.lista, name='lista'),
     path('nuevo/', views.nuevo, name='nuevo'),
     path('opciones/', views.buscar_opciones, name='opciones'),

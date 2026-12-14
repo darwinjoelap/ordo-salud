@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block contenido %}
+<div class="card mx-auto" style="max-width:38rem"><div class="card-body p-4">
+  <h1 class="h4">Eliminar {% if consulta %}consulta{% else %}paciente{% endif %}</h1>
+  <p><strong>{{ paciente.nombre_completo }}</strong> · {{ paciente.documento }}</p>
+  {% if consulta %}
+    <p>{{ consulta.fecha_hora|date:"d/m/Y H:i" }} · {{ consulta.profesional }} · {{ consulta.get_estado_display }}</p>
+    <h2 class="h6">Documentos asociados</h2>
+    <ul>{% for d in documentos %}<li>{{ d.tipo }} · {{ d.numero }}</li>{% empty %}<li>Sin documentos emitidos</li>{% endfor %}</ul>
+  {% endif %}
+  {% if bloqueo %}<div class="alert alert-warning">{{ bloqueo }}</div>
+  {% else %}
+    <p>Podrás restaurar este registro durante 30 días en Configuración → Papelera. Después quedará archivado. Los cobros y los pagos se conservan.</p>
+    <form method="post">{% csrf_token %}
+      <label class="form-label" for="motivo">Motivo de eliminación</label>
+      <textarea class="form-control mb-3" id="motivo" name="motivo" required maxlength="250" rows="3"></textarea>
+      <button class="btn btn-danger">Enviar a la papelera</button>
+    </form>
+  {% endif %}
+  <a class="btn btn-link mt-2 px-0" href="{% url 'pacientes:detalle' paciente.pk %}">Volver sin eliminar</a>
+</div></div>
+{% endblock %}

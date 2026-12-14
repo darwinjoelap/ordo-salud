@@ -91,7 +91,7 @@ def guardar_cita(cita, *, sobrecupo=False, servicios=None, version=None):
             raise ErrorDeNegocio('La cita tiene atención o cargos registrados. Revisa la exoneración en Cobros.')
         cita.estado = anterior.estado
         cita.servicios_explicitos = anterior.servicios_explicitos
-    elif not Paciente.objects.filter(pk=cita.paciente_id, activo=True).exists():
+    elif not Paciente.disponible_para_atencion(cita.paciente_id):
         raise ErrorDeNegocio('El paciente no está disponible en este consultorio.')
     perfil = PerfilProfesional.objects.select_for_update().get(pk=cita.profesional_id)   # serializa por profesional
     if not perfil.activo or not perfil.membresia.activa:
@@ -165,6 +165,8 @@ def iniciar_atencion(cita, perfil):
     if cita.profesional_id != perfil.pk or cita.especialidad_id != perfil.especialidad_id:
         raise ErrorDeNegocio(f'La cita es con {cita.profesional}; solo esa persona puede atenderla.')
     if cita.consulta_id:
+        if hasattr(cita.consulta, 'retiro'):
+            raise ErrorDeNegocio('La consulta de esta cita se retiró de la historia.')
         return cita.consulta, False
     if not cita.activa:
         raise ErrorDeNegocio(f'La cita está «{cita.get_estado_display()}».')

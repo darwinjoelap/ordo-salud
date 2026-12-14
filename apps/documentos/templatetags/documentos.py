@@ -22,8 +22,9 @@ def menu_documentos(context, paciente, consulta=None):
 @register.inclusion_tag('documentos/_emitidos.html', takes_context=True)
 def documentos_emitidos(context, paciente=None, consulta=None, limite=10):
     request = context['request']
-    qs = DocumentoEmitido.objects.exclude(tipo='recibo').select_related('consulta__tenant__configuracion',
-                                                                        'profesional__membresia__usuario')
+    qs = DocumentoEmitido.objects.filter(consulta__retiro=None).exclude(tipo='recibo')
+    qs = qs.select_related('consulta__tenant__configuracion',
+                           'profesional__membresia__usuario')
     qs = qs.filter(consulta=consulta) if consulta is not None else qs.filter(paciente=paciente)
     docs = [d for d in qs[:limite * 2] if d.consulta is None or puede_ver(request.membresia, d.consulta)][:limite]
     return {'documentos': docs}

@@ -8,12 +8,13 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.core import auditoria
 from apps.core.excepciones import ErrorDeNegocio
 from apps.core.permisos import puede_usar_preoperatorio, requiere, tiene_permiso
 
+from . import papelera as retiros
 from . import selectors, servicios
 from .forms import AntecedenteBaseForm, PacienteForm, RepresentanteForm
 from .models import Paciente, Representante
@@ -220,3 +221,54 @@ def buscar_opciones(request):
     alcance = 'todos' if selectors.puede_ver_todos(request.membresia) else 'mios'
     pacientes = selectors.buscar(q, membresia=request.membresia, alcance=alcance)[:12] if len(q) >= 2 else []
     return render(request, 'pacientes/_opciones.html', {'pacientes': pacientes, 'q': q})
+
+
+@login_required
+@requiere('papelera.gestionar')
+def papelera(request):
+    consultas = request.GET.get('tipo') == 'consulta'
+    pagina = Paginator(retiros.disponibles(request, consultas), 25).get_page(request.GET.get('pagina'))
+    for entrada in pagina:
+        if consultas:
+            auditoria.registrar(request, 'VER', entrada.consulta, paciente_id=entrada.consulta.paciente_id,
+                                detalle='Papelera')
+    return render(request, 'pacientes/papelera.html', {
+        'titulo': 'Papelera', 'pagina': pagina, 'tipo': 'consulta' if consultas else 'paciente',
+    })
+
+
+@login_required
+@requiere('papelera.gestionar')
+@require_http_methods(['GET', 'POST'])
+def retirar(request, tipo, pk):
+    paciente, consulta = retiros.objetivo(request, tipo, pk)
+    if request.method == 'POST':
+        try:
+            retiros.retirar(request=request, tipo=tipo, pk=pk, motivo=request.POST.get('motivo', ''))
+        except ErrorDeNegocio as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, 'Registro enviado a la papelera. Puedes restaurarlo durante 30 días.')
+            if consulta:
+                return redirect('pacientes:detalle', pk=paciente.pk)
+            return redirect('pacientes:lista')
+    if consulta:
+        auditoria.registrar(request, 'VER', consulta, paciente_id=paciente.pk, detalle='Confirmación de retiro')
+    return render(request, 'pacientes/retirar.html', {
+        'titulo': 'Enviar a la papelera', 'paciente': paciente, 'consulta': consulta,
+        'bloqueo': '' if consulta else retiros.impedimento(paciente),
+        'documentos': consulta.documentos.exclude(tipo='recibo') if consulta else [],
+    })
+
+
+@login_required
+@requiere('papelera.gestionar')
+@require_POST
+def restaurar(request, pk):
+    try:
+        paciente = retiros.restaurar(request=request, pk=pk)
+    except ErrorDeNegocio as exc:
+        messages.error(request, str(exc))
+        return redirect('pacientes:papelera')
+    messages.success(request, 'Registro restaurado.')
+    return redirect('pacientes:detalle', pk=paciente.pk)

@@ -514,7 +514,8 @@ def adjuntar(request, pk):
 @requiere('historia.ver')
 def adjunto(request, pk):
     """Los adjuntos solo se entregan por aquí, con permiso y auditoría (ADR-017)."""
-    a = get_object_or_404(Adjunto.objects.select_related('consulta'), pk=pk)
+    visibles = Adjunto.objects.filter(paciente__retiro=None, consulta__retiro=None).select_related('consulta')
+    a = get_object_or_404(visibles, pk=pk)
     if a.consulta and not srv.puede_ver(request.membresia, a.consulta):
         raise PermissionDenied
     auditoria.registrar(request, 'VER', a, paciente_id=a.paciente_id)

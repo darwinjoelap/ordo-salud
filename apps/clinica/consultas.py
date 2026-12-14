@@ -11,7 +11,7 @@ from django.utils import timezone
 from apps.core.excepciones import ErrorDeNegocio
 from apps.core.fechas import edad_meses
 from apps.core.permisos import es_soporte, puede_usar_preoperatorio
-from apps.pacientes.models import AntecedenteBase
+from apps.pacientes.models import AntecedenteBase, Paciente
 
 from . import esquemas, preoperatorio, registro
 from .models import (
@@ -116,6 +116,8 @@ def abrir_consulta(*, paciente, profesional, plantilla=None, tipo=Consulta.Tipo.
         raise ErrorDeNegocio('No hay plantillas de historia para tu especialidad. Crea una en «Plantillas».')
     if plantilla and plantilla.profesional_id not in (None, profesional.pk):
         raise ErrorDeNegocio('Esa plantilla es de otro profesional.')
+    if paciente.activo and not Paciente.disponible_para_atencion(paciente.pk):
+        raise ErrorDeNegocio('El paciente no está disponible.')
     if not paciente.activo:
         raise ErrorDeNegocio('El paciente está inactivo.')
     return Consulta.objects.create(

@@ -103,7 +103,7 @@ def datos_reporte(f):
 
     # Embarazos en curso (de las pacientes atendidas) y partos esperados en los próximos 30 días
     ultimos = {}
-    for c in ControlPrenatal.objects.filter(paciente_id__in=pacientes.keys()).order_by('fecha', 'pk'):
+    for c in ControlPrenatal.objects.filter(consulta__retiro=None, paciente_id__in=pacientes.keys()).order_by('fecha', 'pk'):
         ultimos[c.paciente_id] = c
     en_curso = [c for c in ultimos.values() if c.en_curso]
     proximos = sorted((c for c in en_curso if c.fpp and hoy <= c.fpp <= hoy + timedelta(days=30)),

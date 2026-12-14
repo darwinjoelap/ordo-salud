@@ -36,6 +36,7 @@
         <a href="{% url 'agenda:horarios' %}" class="nav-link {% if app == 'agenda' and nombre in 'horarios tipos tipo_editar bloqueos' %}active{% endif %}"><i class="bi bi-clock"></i> Horarios y agenda</a>
       {% endif %}
       {% if 'usuarios.gestionar' in permisos %}
+        {% if 'papelera.gestionar' in permisos %}<a href="{% url 'pacientes:papelera' %}" class="nav-link"><i class="bi bi-trash"></i> Papelera</a>{% endif %}
         <a href="{% url 'equipo:lista' %}" class="nav-link {% if app == 'equipo' %}active{% endif %}"><i class="bi bi-person-badge"></i> Equipo</a>
       {% endif %}
       {% if 'servicios.gestionar' in permisos %}

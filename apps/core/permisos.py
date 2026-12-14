@@ -33,6 +33,7 @@ PERMISOS = {
     'servicios.gestionar': GESTION,
     # Pacientes (ficha base, sin contenido clínico)
     'pacientes.ver': TODOS,
+    'papelera.gestionar': {Rol.TITULAR},
     'pacientes.gestionar': TODOS,
     # Agenda
     'agenda.ver': TODOS,
@@ -63,7 +64,7 @@ def permisos_de(membresia):
     if membresia is None:
         return set()
     if es_soporte(membresia):             # control total, incluidas las historias (ADR-057)
-        return set(PERMISOS) - SOLO_CON_PERFIL
+        return set(PERMISOS) - SOLO_CON_PERFIL - {'papelera.gestionar'}
     claves = {membresia.rol}
     if getattr(membresia, 'es_profesional', False):
         claves.add(PROFESIONAL)
