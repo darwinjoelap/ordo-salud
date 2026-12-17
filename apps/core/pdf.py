@@ -4,11 +4,20 @@ para que la Configuración del consultorio y el perfil del profesional se reflej
 """
 import logging
 import re
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from functools import lru_cache
+from hashlib import sha256
+
 from io import BytesIO
 from time import perf_counter
+
+from django.core.cache.backends.locmem import LocMemCache
+from django.core.files.storage import default_storage
+from storages.backends.s3 import S3Storage
+from storages.utils import clean_name
+from botocore.config import Config
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_RIGHT
@@ -18,6 +27,8 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import HRFlowable, Image, SimpleDocTemplate, Spacer, Table, TableStyle
 from reportlab.platypus import Paragraph as _Paragraph
+
+from .tenancy import tenant_actual
 
 # Un «&» o «<» sueltos en datos escritos por el usuario rompen el marcado de ReportLab: se escapan aquí.
 _AMP_SUELTO = re.compile(r'&(?!(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#x[0-9A-Fa-f]+);)')
@@ -49,8 +60,9 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class _MedicionPDF:
-    imagenes: dict[tuple[int, str], bytes | None] = field(default_factory=dict)
+    imagenes: dict[tuple[int, str, int, object], bytes | None] = field(default_factory=dict)
     aciertos: int = 0
+    cache: int = 0
     fallos: int = 0
     segundos_lectura: float = 0
     segundos_renderizado: float = 0
@@ -70,9 +82,9 @@ def medir_pdf(tipo):
     finally:
         _medicion_pdf.reset(token)
         logger.info(
-            'PDF tipo=%s total_ms=%.1f lectura_ms=%.1f renderizado_ms=%.1f lecturas=%d reutilizadas=%d fallos=%d',
+            'PDF tipo=%s total_ms=%.1f lectura_ms=%.1f renderizado_ms=%.1f lecturas=%d reutilizadas=%d fallos=%d cache=%d',
             tipo, (perf_counter() - inicio) * 1000, medicion.segundos_lectura * 1000,
-            medicion.segundos_renderizado * 1000, len(medicion.imagenes), medicion.aciertos, medicion.fallos,
+            medicion.segundos_renderizado * 1000, len(medicion.imagenes), medicion.aciertos, medicion.fallos, medicion.cache,
         )
 
 
@@ -106,37 +118,96 @@ def _color(config):
     return colors.HexColor(getattr(config, 'color_primario', '') or '#145F8F')
 
 
+# Solo imágenes institucionales en memoria privada del proceso, hasta 24 MiB.
+_cache_pdf = LocMemCache('ordo-imagenes-pdf', {'TIMEOUT': 900, 'MAX_ENTRIES': 24})
+_campos_pdf = {
+    'equipo.perfilprofesional': {'logo', 'membrete', 'firma', 'sello'},
+    'configuracion.configuraciontenant': {'logo', 'logo_pdf', 'membrete'},
+}
+
+
+@lru_cache(maxsize=1)
+def _cliente_pdf():
+    """Cliente exclusivo de lectura. No modifica los tiempos de adjuntos ni de cargas."""
+    from django.conf import settings
+    opciones = settings.STORAGES['default']['OPTIONS']
+    config = Config(signature_version='s3v4', connect_timeout=2, read_timeout=3,
+                    retries={'mode': 'standard', 'total_max_attempts': 2})
+    return S3Storage(**opciones, client_config=config).connection.meta.client
+
+
+def _clave_pdf(archivo, campo):
+    instancia = getattr(archivo, 'instance', None)
+    modelo = getattr(getattr(instancia, '_meta', None), 'label_lower', '')
+    if campo not in _campos_pdf.get(modelo, ()):
+        return None
+    tenant = tenant_actual()
+    if not tenant or tenant.pk != instancia.tenant_id:
+        raise PermissionError
+    if not instancia.pk or not instancia.actualizado_en or not archivo._committed:
+        return None
+    partes = (tenant.pk, modelo, instancia.pk, instancia.actualizado_en, campo, archivo.name)
+    return sha256(repr(partes).encode()).hexdigest()
+
+
 def archivo_bytes(archivo):
-    """Bytes de un ImageField (local o R2) o None. Nunca lanza: una imagen dañada no impide el PDF."""
+    """Reutiliza por documento y, para imágenes versionadas de R2, entre documentos."""
     if not archivo:
         return None
     medicion = _medicion_pdf.get()
-    if medicion is None:
-        return _leer_imagen(archivo)
-    clave = (id(archivo.storage), archivo.name)
-    if clave in medicion.imagenes:
+    clave = (id(archivo.storage), archivo.name, id(getattr(archivo, 'instance', None)),
+             getattr(tenant_actual(), 'pk', None))
+    if medicion is not None and clave in medicion.imagenes:
         medicion.aciertos += 1
         return medicion.imagenes[clave]
     datos = _leer_imagen(archivo, medicion)
-    medicion.imagenes[clave] = datos
-    if datos is None:
-        medicion.fallos += 1
+    if medicion is not None:
+        medicion.imagenes[clave] = datos
+        if datos is None:
+            medicion.fallos += 1
     return datos
 
 
 def _leer_imagen(archivo, medicion=None):
+    inicio = perf_counter()
+    campo = getattr(getattr(archivo, 'field', None), 'name', '')
+    etiqueta = campo if any(campo in campos for campos in _campos_pdf.values()) else 'otra'
+    estado = 'directa'
+    intentos_extra = 0
     try:
-        inicio = perf_counter()
-        try:
+        clave = None
+        if archivo.storage is default_storage and isinstance(default_storage, S3Storage):
+            clave = _clave_pdf(archivo, campo)
+        if clave:
+            datos = _cache_pdf.get(clave)
+            if datos is not None:
+                estado = 'cache'
+                if medicion is not None:
+                    medicion.cache += 1
+                return datos
+            # Un GET directo evita el HEAD y las transferencias multipart de S3File.
+            estado = 'r2'
+            ruta = archivo.storage._normalize_name(clean_name(archivo.name))
+            respuesta = _cliente_pdf().get_object(Bucket=archivo.storage.bucket_name, Key=ruta)
+            intentos_extra = respuesta['ResponseMetadata']['RetryAttempts']
+            with closing(respuesta['Body']) as origen:
+                datos = origen.read()
+        else:
             with archivo.open('rb') as origen:
                 datos = origen.read()
-        finally:
-            if medicion is not None:
-                medicion.segundos_lectura += perf_counter() - inicio
         ImageReader(BytesIO(datos)).getSize()
+        if clave and len(datos) <= 1024 * 1024:
+            _cache_pdf.set(clave, datos)
         return datos
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # Una imagen ausente o dañada no impide el PDF.
+        estado = type(exc).__name__
         return None
+    finally:
+        segundos = perf_counter() - inicio
+        if medicion is not None:
+            medicion.segundos_lectura += segundos
+            logger.info('Imagen PDF campo=%s estado=%s ms=%.1f reintentos=%d',
+                        etiqueta, estado, segundos * 1000, intentos_extra)
 
 
 def png_tenue(datos, opacidad=0.08, max_px=600):
@@ -341,3 +412,4 @@ def respuesta_pdf(contenido, *partes):
     r['Content-Disposition'] = f'inline; filename="{nombre_archivo(*partes)}"'
     r['Cache-Control'] = 'no-store, max-age=0'
     return r
+
